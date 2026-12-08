@@ -4,7 +4,7 @@ A secure document-sharing app. Owners upload files, share them with specific
 people at **view** or **download** level, and revoke access instantly. Every
 security-relevant action goes into an append-only, hash-chained audit log.
 
-**Live app:** _add your Vercel URL here_
+**Live app:** https://trustvallet.vercel.app
 
 Built with Next.js 16 (App Router, TypeScript), PostgreSQL on Neon via `pg`
 with plain SQL migrations, and Vercel.
