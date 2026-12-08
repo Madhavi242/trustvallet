@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TrustVault
 
-## Getting Started
+A secure document-sharing app. Owners upload files, share them with specific
+people at **view** or **download** level, and revoke access instantly. Every
+security-relevant action goes into an append-only, hash-chained audit log.
 
-First, run the development server:
+**Live app:** _add your Vercel URL here_
+
+Built with Next.js 16 (App Router, TypeScript), PostgreSQL on Neon via `pg`
+with plain SQL migrations, and Vercel.
+
+## Features
+
+- Sign up, log in, log out; sessions stored server-side
+- Upload files (up to 4 MB), private by default
+- Share with another user as **View only** or **Can download**
+- Revoke access: the next request is refused, including old links
+- My documents / Shared with me pages
+- Audit log for every login, upload, share, revoke, view, download, delete and refused attempt, with a hash-chain check
+
+## Run it locally
+
+Needs **Node.js 20.12+** and a PostgreSQL database (a free Neon project works).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env        # then paste your database URLs into .env
+npm run db:migrate          # creates tables, triggers and the audit log
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+DATABASE_URL=postgresql://...-pooler...neon.tech/neondb?sslmode=verify-full   # pooled
+DIRECT_URL=postgresql://...neon.tech/neondb?sslmode=verify-full               # direct, for migrations
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Make an account an admin (from your own machine, never through the website):
 
-## Learn More
+```bash
+npm run make-admin -- you@example.com
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy to Vercel
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Push the repo to GitHub.
+2. In Vercel: **Add New → Project**, import the repo.
+3. Add the environment variables `DATABASE_URL` and `DIRECT_URL` (Production and Preview).
+4. Deploy. Vercel runs `npm run vercel-build`, which applies new migrations and then builds.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Tests
 
-## Deploy on Vercel
+The tests talk to a real running app over HTTP, like a tester would. Use a
+**separate test database** so test users don't mix with real ones.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# .env.test
+DATABASE_URL=postgresql://...your test database...
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# terminal 1: build and start the app against the test database
+npm run db:migrate          # with the test DATABASE_URL
+npm run build
+npm run start:test          # http://localhost:3100
+
+# terminal 2
+npm test
+```
+
+| File | Guarantee |
+| --- | --- |
+| `tests/g1-access.test.ts` | G1: no access to documents you were not given |
+| `tests/g2-revoke.test.ts` | G2: revoke works on the very next request |
+| `tests/g3-levels.test.ts` | G3: view-only cannot download |
+| `tests/g4-owner.test.ts` | G4: only the owner can share, revoke, delete |
+| `tests/g5-audit.test.ts` | G5: one entry per action, no edits, chain verifies |
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run db:migrate` | Applies new files in `migrations/` in order |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
+| `npm test` | Test suite (app must be running, see above) |
+| `npm run vercel-build` | Migrate, then build (Vercel runs this) |
+
+## Project layout
+
+```
+app/                 pages and API routes
+  api/auth/          signup, login, logout, me
+  api/documents/     upload, list, view, download, share, revoke, delete, audit
+  api/audit/         audit list and hash-chain verify
+components/          React components
+lib/
+  authorize.ts       THE access check used by every document route
+  session.ts         server-side sessions
+  audit.ts           writing audit entries
+  audit-read.ts      reading entries and verifying the hash chain
+migrations/          numbered SQL migrations (triggers make audit_log append-only)
+scripts/             migrate, make-admin
+tests/               end-to-end security tests
+```
+
+See [THREATS.md](THREATS.md) for the threat model and [PROMPTS.md](PROMPTS.md) for how AI was used.
